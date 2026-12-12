@@ -1,4 +1,4 @@
-name: Collect JX Majors Remaining (10-Way Parallel)
+name: Collect JX Majors Round 3 Precision Patch (16-Way Parallel)
 
 on:
   workflow_dispatch:
@@ -10,14 +10,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - name: Run shard ${{ matrix.shard }}
-        run: python worker.py --shard ${{ matrix.shard }} --total 10
+        run: python worker.py --shard ${{ matrix.shard }} --total 16
       - name: Upload shard artifact
         uses: actions/upload-artifact@v4
         with:
@@ -39,14 +39,14 @@ jobs:
           merge-multiple: true
       - name: Merge shards into single JSONL
         run: |
-          cat shards/shard_*.jsonl > gh_remaining_merged.jsonl
-          cat shards/shard_*_errors.txt > gh_remaining_errors.txt || true
-          wc -l gh_remaining_merged.jsonl gh_remaining_errors.txt
+          cat shards/shard_*.jsonl > gh_r3_merged.jsonl
+          cat shards/shard_*_errors.txt > gh_r3_errors.txt || true
+          wc -l gh_r3_merged.jsonl gh_r3_errors.txt
       - name: Upload merged artifact
         uses: actions/upload-artifact@v4
         with:
-          name: jx_majors_remaining
+          name: jx_majors_r3
           path: |
-            gh_remaining_merged.jsonl
-            gh_remaining_errors.txt
+            gh_r3_merged.jsonl
+            gh_r3_errors.txt
           retention-days: 14
