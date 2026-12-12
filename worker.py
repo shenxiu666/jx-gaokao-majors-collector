@@ -7,6 +7,9 @@ HDR = {
     'Origin': 'https://www.gaokao.cn',
 }
 
+class IPBurnedError(RuntimeError):
+    pass
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--shard', type=int, required=True)
@@ -19,12 +22,13 @@ def main():
     err_path = Path(f'shard_{args.shard}_errors.txt')
 
     last_req_ts, rl_hits, req_n, rows_n, err_n = 0.0, 0, 0, 0, 0
+    consec_1069 = 0
 
-    def fetch_paced(url, timeout=14, retries=6):
-        nonlocal last_req_ts, rl_hits
+    def fetch_paced(url, timeout=14, retries=4):
+        nonlocal last_req_ts, rl_hits, consec_1069
         last_err = None
         for attempt in range(retries):
-            wait = (last_req_ts + random.uniform(0.75, 0.95)) - time.time()
+            wait = (last_req_ts + random.uniform(1.1, 1.5)) - time.time()
             if wait > 0:
                 time.sleep(wait)
             last_req_ts = time.time()
@@ -34,26 +38,42 @@ def main():
                     d = json.loads(resp.read().decode('utf-8'))
                 code = str(d.get('code', ''))
                 if code == '0000':
+                    consec_1069 = 0
                     return d
+                if code == '1090':
+                    raise RuntimeError('code=1090')
                 rl_hits += 1
-                cool = min(90, 22 + attempt * 15 + random.uniform(1, 4))
-                print(f'  [RL] shard={args.shard} code={code} cool={cool:.0f}s', flush=True)
+                consec_1069 += 1
+                if consec_1069 >= 5:
+                    raise IPBurnedError(f'IP burned (consec_1069={consec_1069}, last={code})')
+                cool = min(60, 18 + attempt * 14 + random.uniform(1, 4))
+                print(f'  [RL] shard={args.shard} code={code} consec={consec_1069} cool={cool:.0f}s', flush=True)
                 time.sleep(cool)
                 last_err = RuntimeError(f'code={code}')
+            except IPBurnedError:
+                raise
             except urllib.error.HTTPError as e:
                 if e.code == 404:
+                    consec_1069 = 0
                     return {'code': '0000', 'data': {'item': [], 'numFound': 0}}
-                time.sleep(min(45, 8 * (attempt + 1)))
+                time.sleep(min(30, 6 * (attempt + 1)))
                 last_err = e
             except Exception as e:
-                time.sleep(min(30, 5 * (attempt + 1)))
+                if 'code=1090' in str(e):
+                    raise
+                time.sleep(min(20, 4 * (attempt + 1)))
                 last_err = e
         raise last_err
 
     print(f'[START] shard={args.shard}/{args.total} | sids={len(my_sids)}', flush=True)
     t0 = time.time()
+    burned = False
     with out_path.open('w', encoding='utf-8') as fout, err_path.open('w', encoding='utf-8') as ferr:
         for idx, sid in enumerate(my_sids, 1):
+            if burned:
+                ferr.write(f'{sid}\tIP_BURNED_SKIPPED\n')
+                err_n += 1
+                continue
             try:
                 page, sid_rows = 1, 0
                 while True:
@@ -84,15 +104,21 @@ def main():
                     page += 1
                 fout.flush()
                 rows_n += sid_rows
-                if idx % 20 == 0 or idx == len(my_sids):
+                if idx % 15 == 0 or idx == len(my_sids):
                     print(f'  [PROG] shard={args.shard} {idx}/{len(my_sids)} rows={rows_n} req={req_n} rl={rl_hits} err={err_n} elapsed={(time.time()-t0)/60:.1f}m', flush=True)
+            except IPBurnedError as e:
+                burned = True
+                err_n += 1
+                ferr.write(f'{sid}\t{e}\n')
+                ferr.flush()
+                print(f'  [BURN-EXIT] shard={args.shard} at {idx}/{len(my_sids)} ({sid}): {e}', flush=True)
             except Exception as e:
                 err_n += 1
                 ferr.write(f'{sid}\t{e}\n')
                 ferr.flush()
                 print(f'  [ERR] shard={args.shard} sid={sid}: {e}', flush=True)
 
-    print(f'[DONE] shard={args.shard} | sids={len(my_sids)} | rows={rows_n} | req={req_n} | rl={rl_hits} | err={err_n}', flush=True)
+    print(f'[DONE] shard={args.shard} | sids={len(my_sids)} | rows={rows_n} | req={req_n} | rl={rl_hits} | err={err_n} | burned={burned}', flush=True)
 
 if __name__ == '__main__':
     main()
