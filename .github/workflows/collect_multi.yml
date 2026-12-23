@@ -1,0 +1,70 @@
+name: Collect JX Data Multi-Mode (10-Way Anti-1069)
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Collection mode: score_2026 | plan_year | profile_cdn'
+        required: true
+        default: 'score_2026'
+      year:
+        description: 'Target year (for plan_year)'
+        required: true
+        default: '2026'
+      tasks:
+        description: 'Tasks JSON file'
+        required: true
+        default: 'tasks_all_sids.json'
+      tag:
+        description: 'Artifact name tag'
+        required: true
+        default: 'run'
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run shard ${{ matrix.shard }}
+        run: python worker.py --shard ${{ matrix.shard }} --total 10 --mode ${{ inputs.mode }} --year ${{ inputs.year }} --tasks ${{ inputs.tasks }}
+      - name: Upload shard artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.tag }}-shard-${{ matrix.shard }}
+          path: |
+            shard_${{ matrix.shard }}.jsonl
+            shard_${{ matrix.shard }}_errors.txt
+          retention-days: 7
+
+  merge:
+    needs: collect
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all shards
+        uses: actions/download-artifact@v4
+        with:
+          path: shards
+          merge-multiple: true
+      - name: Merge shards into single JSONL
+        run: |
+          cat shards/shard_*.jsonl > merged.jsonl || touch merged.jsonl
+          cat shards/shard_*_errors.txt > errors.txt || touch errors.txt
+          wc -l merged.jsonl errors.txt
+      - name: Upload merged artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.tag }}-merged
+          path: |
+            merged.jsonl
+            errors.txt
+          retention-days: 7
