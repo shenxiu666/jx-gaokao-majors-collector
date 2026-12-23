@@ -24,7 +24,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--shard', type=int, required=True)
     ap.add_argument('--total', type=int, default=10)
-    ap.add_argument('--mode', choices=['score_2026', 'plan_year'], default='score_2026')
+    ap.add_argument('--mode', choices=['score_2026', 'plan_year', 'province_2026'], default='score_2026')
     ap.add_argument('--year', type=int, default=2026)
     ap.add_argument('--tasks', type=str, default='tasks_remaining.json')
     args = ap.parse_args()
@@ -128,6 +128,32 @@ def main():
                                 sid_rows += 1
                         nf = int(data.get('numFound') or 0)
                         if min_yr < 2026 or page * 20 >= nf or page >= 80:
+                            break
+                        page += 1
+
+                elif args.mode == 'province_2026':
+                    page = 1
+                    while True:
+                        u = (
+                            f'https://api.eol.cn/web/api/?local_batch_id=&local_province_id=36'
+                            f'&local_type_id=&page={page}&school_id={sid}&size=20&special_group='
+                            f'&uri=apidata/api/gk/score/province&year=2026'
+                        )
+                        d = fetch_paced(u)
+                        req_n += 1
+                        data = d.get('data')
+                        if not isinstance(data, dict):
+                            break
+                        items = data.get('item') or []
+                        if not items:
+                            break
+                        for it in items:
+                            it['_q_year'] = 2026
+                            it['_q_sid'] = str(sid)
+                            fout.write(json.dumps(it, ensure_ascii=False, separators=(',', ':')) + '\n')
+                            sid_rows += 1
+                        nf = int(data.get('numFound') or 0)
+                        if page * 20 >= nf or page >= 40:
                             break
                         page += 1
 
