@@ -36,9 +36,10 @@ def main():
 
     last_req_ts, rl_hits, req_n, rows_n, err_n = 0.0, 0, 0, 0, 0
     consec_1069 = 0
+    consec_405 = 0
 
     def fetch_paced(url, timeout=14, retries=4):
-        nonlocal last_req_ts, rl_hits, consec_1069
+        nonlocal last_req_ts, rl_hits, consec_1069, consec_405
         last_err = None
         for attempt in range(retries):
             wait = (last_req_ts + random.uniform(1.1, 1.5)) - time.time()
@@ -52,6 +53,7 @@ def main():
                 code = str(d.get('code', ''))
                 if code == '0000':
                     consec_1069 = 0
+                    consec_405 = 0
                     return d
                 if code == '1090':
                     raise RuntimeError('code=1090')
@@ -68,8 +70,13 @@ def main():
             except urllib.error.HTTPError as e:
                 if e.code == 404:
                     consec_1069 = 0
+                    consec_405 = 0
                     return {'code': '0000', 'data': {'item': [], 'numFound': 0}}
-                time.sleep(min(30, 6 * (attempt + 1)))
+                if e.code == 405:
+                    consec_405 += 1
+                    if consec_405 >= 3:
+                        raise IPBurnedError(f'WAF 405 burned (consec_405={consec_405})')
+                time.sleep(min(20, 5 * (attempt + 1)))
                 last_err = e
             except Exception as e:
                 if 'code=1090' in str(e):
@@ -94,7 +101,7 @@ def main():
                     page = 1
                     while True:
                         u = (
-                            f'https://api.zjzw.cn/web/api/?local_batch_id=&local_province_id=36'
+                            f'https://api.eol.cn/web/api/?local_batch_id=&local_province_id=36'
                             f'&local_type_id=&page={page}&school_id={sid}&size=20&special_group='
                             f'&uri=apidata/api/gk/score/special&year='
                         )
@@ -129,7 +136,7 @@ def main():
                     page = 1
                     while True:
                         u = (
-                            f'https://api.zjzw.cn/web/api/?local_batch_id=&local_province_id=36'
+                            f'https://api.eol.cn/web/api/?local_batch_id=&local_province_id=36'
                             f'&local_type_id=&page={page}&school_id={sid}&size=20&special_group='
                             f'&uri=apidata/api/gkv3/plan/school&year={target_yr}'
                         )
