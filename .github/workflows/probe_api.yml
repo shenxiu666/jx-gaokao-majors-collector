@@ -1,0 +1,61 @@
+name: Probe EOL/ZJZW API (15s)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Probe endpoints from GitHub Runner
+        run: |
+          python3 - <<'PY'
+          import urllib.request, urllib.error, json
+
+          urls = [
+              ('eol_plan', 'https://api.eol.cn/web/api/?local_batch_id=&local_province_id=36&local_type_id=&page=1&school_id=31&size=20&special_group=&uri=apidata/api/gkv3/plan/school&year=2026'),
+              ('eol_score', 'https://api.eol.cn/web/api/?local_batch_id=&local_province_id=36&local_type_id=&page=1&school_id=43&size=20&special_group=&uri=apidata/api/gk/score/special&year=2026'),
+              ('zjzw_plan', 'https://api.zjzw.cn/web/api/?local_batch_id=&local_province_id=36&local_type_id=&page=1&school_id=31&size=20&special_group=&uri=apidata/api/gkv3/plan/school&year=2026'),
+              ('zjzw_score', 'https://api.zjzw.cn/web/api/?local_batch_id=&local_province_id=36&local_type_id=&page=1&school_id=43&size=20&special_group=&uri=apidata/api/gk/score/special&year=2026'),
+          ]
+          hdr = {
+              'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+              'Referer': 'https://www.gaokao.cn/',
+              'Origin': 'https://www.gaokao.cn',
+              'Accept': 'application/json, text/plain, */*',
+              'Accept-Language': 'zh-CN,zh;q=0.9',
+          }
+          for label, u in urls:
+              try:
+                  req = urllib.request.Request(u, headers=hdr)
+                  with urllib.request.urlopen(req, timeout=12) as r:
+                      b = r.read().decode('utf-8', 'ignore')
+                      print(f'[URLLIB] {label}: HTTP {r.status} body={b[:160]}')
+              except urllib.error.HTTPError as e:
+                  b = e.read().decode('utf-8', 'ignore')
+                  print(f'[URLLIB] {label}: HTTP {e.code} body={b[:160]}')
+              except Exception as e:
+                  print(f'[URLLIB] {label}: ERR {e}')
+          PY
+          echo "--- CURL TESTS ---"
+          for pair in \
+            "eol_plan|https://api.eol.cn/web/api/?local_batch_id=&local_province_id=36&local_type_id=&page=1&school_id=31&size=20&special_group=&uri=apidata/api/gkv3/plan/school&year=2026" \
+            "zjzw_plan|https://api.zjzw.cn/web/api/?local_batch_id=&local_province_id=36&local_type_id=&page=1&school_id=31&size=20&special_group=&uri=apidata/api/gkv3/plan/school&year=2026"
+          do
+            label="${pair%%|*}"
+            url="${pair#*|}"
+            echo "[CURL GET $label]"
+            curl -sS -m 12 -w "\nHTTP=%{http_code}\n" -H "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36" -H "Referer: https://www.gaokao.cn/" -H "Origin: https://www.gaokao.cn" "$url" | head -c 220
+            echo ""
+          done
+          echo "[CURL POST zjzw_plan]"
+          curl -sS -m 12 -w "\nHTTP=%{http_code}\n" -X POST -H "Content-Type: application/json" -H "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36" -H "Referer: https://www.gaokao.cn/" -H "Origin: https://www.gaokao.cn" \
+            -d '{"local_batch_id":"","local_province_id":36,"local_type_id":"","page":1,"school_id":31,"size":20,"special_group":"","uri":"apidata/api/gkv3/plan/school","year":2026}' \
+            "https://api.zjzw.cn/web/api/" | head -c 220
+          echo ""
+          echo "[CURL POST eol_plan]"
+          curl -sS -m 12 -w "\nHTTP=%{http_code}\n" -X POST -H "Content-Type: application/json" -H "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36" -H "Referer: https://www.gaokao.cn/" -H "Origin: https://www.gaokao.cn" \
+            -d '{"local_batch_id":"","local_province_id":36,"local_type_id":"","page":1,"school_id":31,"size":20,"special_group":"","uri":"apidata/api/gkv3/plan/school","year":2026}' \
+            "https://api.eol.cn/web/api/" | head -c 220
+          echo ""
